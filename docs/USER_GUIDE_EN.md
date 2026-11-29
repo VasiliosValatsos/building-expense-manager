@@ -12,6 +12,10 @@ After a month has been generated, changes to properties and the management fee a
 
 Changing a tenant name while there is a tenant debt or credit requires confirmation. The balance stays with the apartment and appears on the row with the new name. This entry does not transfer legal liability.
 
+## Announcement
+
+Choose **Edit apartment details** (Edit Info), then **Edit announcement**. Edit or clear the text and choose **Save** to update the latest worksheet in the common-expenses workbook. **Cancel** leaves it unchanged. Saving the announcement does not apply unsaved apartment changes. New months retain the announcement; later edits leave previous months unchanged.
+
 ## Heating
 
 Enter `0` for exemption, `0.25` for 25% weighting, `0.5` for half weighting and `1` or blank for full weighting. The final charge is allocated according to relative weighted area. A positive heating bill requires at least one participating property.
