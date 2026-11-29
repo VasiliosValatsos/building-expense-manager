@@ -64,6 +64,7 @@ def set_language(language):
     FLOOR_LABELS = tr({'ΥΠ2': 'Basement 2', 'ΥΠ1': 'Basement 1', 'ΙΣ': 'Ground', "Α' ΟΡ": 'First floor', "Β' ΟΡ": 'Second floor', "Γ' ΟΡ": 'Third floor'}, {'ΥΠ2': 'ΥΠ2', 'ΥΠ1': 'ΥΠ1', 'ΙΣ': 'ΙΣ', "Α' ΟΡ": "Α' ΟΡ", "Β' ΟΡ": "Β' ΟΡ", "Γ' ΟΡ": "Γ' ΟΡ"})
     EXPENSE_LABELS = tr({'urgent': 'Owner expense 1', 'urgent2': 'Owner expense 2', 'extra1': 'Tenant expense 1', 'extra2': 'Tenant expense 2'}, {'urgent': 'Δαπάνη ιδιοκτητών 1', 'urgent2': 'Δαπάνη ιδιοκτητών 2', 'extra1': 'Δαπάνη ενοικιαστών 1', 'extra2': 'Δαπάνη ενοικιαστών 2'})
     DISPLAY_MONTHS = tr(list(ENGLISH_MONTHS), list(GREEK_MONTHS.values()))
+    BILL_LABELS["Προείσπραξη Φ.Α."] = tr("Natural gas prepayment", "Προείσπραξη Φ.Α.")
 
 
 set_language("en")
@@ -84,6 +85,7 @@ CONFIG_FILE = get_app_data_path()
 APARTMENT_ROWS = range(14, 29)
 OWNER_EXPENSES = [f"D{row}" for row in range(4, 12)]
 TENANT_EXPENSES = [f"G{row}" for row in range(4, 12)]
+HEATING_EXPENSES = ("G4", "G11")
 PENDING_COLUMNS = ("DA", "DB", "DC", "DD", "DE")
 STANDARD_BILLS = {
     "Φ.Α.": ("G4", "L10"),
@@ -91,6 +93,7 @@ STANDARD_BILLS = {
     "ΕΥΔΑΠ": ("G6", "L11"),
     "Καθαρισμός κοιν/στων": ("G7", "L8"),
     "Αναλώσιμα": ("G8", "L12"),
+    "Προείσπραξη Φ.Α.": ("G11", "L15"),
 }
 ADDITIONAL_BILLS = {
     "urgent": ("A6", "D6", "K17", "L17"),
@@ -287,13 +290,14 @@ def reconcile_expenses(path, common, path2, ledger, *, detailed, expected_alloca
             if expected_allocations is not None:
                 for row, share, expected_share in zip(APARTMENT_ROWS, shares, expected_allocations[cell]):
                     agree(share, euros(expected_share), loc(f"{cell} ↔ {column}{row}"))
-            group = 0 if cell in OWNER_EXPENSES else 1 if cell == "G4" else 2
+            group = 0 if cell in OWNER_EXPENSES else 1 if cell in HEATING_EXPENSES else 2
             for row, share in zip(APARTMENT_ROWS, shares):
                 expected[row][group] += share
         for row, shares in expected.items():
             for col, share in zip("KIH", shares):
                 agree(rows[row][col], share, loc(f"{col}{row} ↔ allocation"))
-    for col, expected in (("H", tenant - c("G4")), ("I", c("G4")), ("J", tenant), ("K", owner), ("L", owner + tenant)):
+    heating = sum(map(c, HEATING_EXPENSES))
+    for col, expected in (("H", tenant - heating), ("I", heating), ("J", tenant), ("K", owner), ("L", owner + tenant)):
         agree(sum(values[col] for values in rows.values()), expected, loc(f"{col}14:{col}28"))
         agree(c(f"{col}30"), expected, loc(f"{col}30"))
     for row, v in rows.items():
@@ -492,7 +496,7 @@ def open_workbook_pair(path, path2):
         verify_revisions((path, path2), revisions)
         if wb.sheetnames != wb2.sheetnames:
             raise ValueError(tr("The workbooks have different month histories.", "Τα βιβλία έχουν διαφορετικό ιστορικό μηνών."))
-        validate_template_layout(wb, wb2)
+        validate_template_layout(wb, wb2, paths=(path, path2))
         parse_month_sheet(wb.sheetnames[-1])
         addresses = [normalize_name(book.worksheets[-1][cell].value).casefold()
                      for book, cell in ((wb, "E1"), (wb2, "K3"))]
@@ -707,10 +711,34 @@ def save_locked_workbooks(workbooks, paths, revisions, warnings, delete_pdf, bef
             cleanup_file(journal, warnings)
 
 
-def validate_template_layout(wb, wb2):
+def validate_gas_prepayment_slots(common, ledger, *, paths=None):
+    paths = paths or ("ΚΟΙΝΟΧΡΗΣΤΑ.xlsx", "ΒΙΒΛΙΟ ΕΣΟΔΩΝ_ΕΞΟΔΩΝ.xlsx")
+    label = "Προείσπραξη Φ.Α."
+    for sheet, description, amount, path in (
+        (common, "E11", "G11", paths[0]), (ledger, "K15", "L15", paths[1]),
+    ):
+        for address in (description, amount):
+            try:
+                for merged in sheet.merged_cells.ranges:
+                    if address in merged and (address == amount or address != merged.start_cell.coordinate):
+                        raise ValueError(tr("The expense cell has an incompatible merge.", "Το κελί δαπάνης έχει ασύμβατη συγχώνευση."))
+                value = sheet[address].value
+                if address == description:
+                    if normalize_name(value) not in ("", label) or sheet[address].data_type == "f":
+                        raise ValueError(tr("This cell is occupied by another description.", "Το κελί περιέχει διαφορετική περιγραφή."))
+                else:
+                    cents = money_cents(value, blank_zero=True)
+                    if cents < 0 or (cents and not normalize_name(sheet[description].value)):
+                        raise ValueError(tr("The existing amount cannot be used as natural gas prepayment.", "Το υπάρχον ποσό δεν μπορεί να χρησιμοποιηθεί ως προείσπραξη φυσικού αερίου."))
+            except ValueError as exc:
+                raise ValueError(f"{Path(path).name} / {sheet.title}!{address}: {exc}") from exc
+
+
+def validate_template_layout(wb, wb2, *, paths=None):
     """Check the layout and reserved cells of the 15-apartment templates."""
     common = wb[wb.sheetnames[-1]]
     ledger = wb2[wb2.sheetnames[-1]]
+    validate_gas_prepayment_slots(common, ledger, paths=paths)
     if [common[f"A{row}"].value for row in APARTMENT_ROWS] != list(range(1, 16)):
         raise ValueError(tr("Expected apartment numbers 1–15 in A14:A28.", "Αναμένονται αριθμοί ιδιοκτησιών 1–15 στα A14:A28."))
     validate_fee_slot(ledger)
@@ -810,7 +838,7 @@ def hide_working_columns(sheet, first, last):
     sheet.column_dimensions.group(get_column_letter(first), get_column_letter(last), outline_level=0, hidden=True)
 
 
-def set_expense_formulas(sheet, allocations=None, *, legacy=False):
+def set_expense_formulas(sheet, allocations=None, *, legacy=False, gas_prepayment=True):
     """Write the weight, allocation and report cells for the common workbook."""
     fix_heating_formulas(sheet, legacy=legacy)
     hide_working_columns(sheet, 23, 70)
@@ -827,13 +855,14 @@ def set_expense_formulas(sheet, allocations=None, *, legacy=False):
                 sheet[f"{whole}{row}"] = None
                 sheet[f"{result}{row}"] = allocations[address][row - APARTMENT_ROWS.start]
         else:
-            write_template_allocation(sheet, address, quota, whole, result, legacy=legacy)
-    write_expense_report(sheet, result_columns, legacy=legacy)
+            write_template_allocation(sheet, address, quota, whole, result, legacy=legacy, gas_prepayment=gas_prepayment)
+    write_expense_report(sheet, result_columns, legacy=legacy, gas_prepayment=gas_prepayment)
 
 
-def write_template_allocation(sheet, address, quota, whole, result, *, legacy):
+def write_template_allocation(sheet, address, quota, whole, result, *, legacy, gas_prepayment=True):
     # Legacy formulas are also used to recognize previously generated sheets.
-    weight_col, denominator = ("C", "$I$54") if address == "G4" else ("B", "$F$54")
+    heating = HEATING_EXPENSES if gas_prepayment else ("G4",)
+    weight_col, denominator = ("C", "$I$54") if address in heating else ("B", "$F$54")
     cell = f"${address[0]}${address[1:]}"
     amount = (
         f'IF({cell}="",0,IF(AND(ISNUMBER({cell}),{cell}>=0,ROUND({cell},2)={cell}),'
@@ -874,14 +903,16 @@ def write_template_allocation(sheet, address, quota, whole, result, *, legacy):
         )
 
 
-def write_expense_report(sheet, result_columns, *, legacy):
+def write_expense_report(sheet, result_columns, *, legacy, gas_prepayment=True):
+    heating = HEATING_EXPENSES if gas_prepayment else ("G4",)
     for row in APARTMENT_ROWS:
         def category_total(addresses):
             return "SUM(" + ",".join(f"{result_columns[address]}{row}" for address in addresses) + ")/100"
 
         active = f"B{row + 22}>0"
-        sheet[f"H{row}"] = f'=IF({active},{category_total(TENANT_EXPENSES[1:])},"")'
-        sheet[f"I{row}"] = f'=IF({active},{result_columns["G4"]}{row}/100,"")'
+        sheet[f"H{row}"] = f'=IF({active},{category_total([cell for cell in TENANT_EXPENSES if cell not in heating])},"")'
+        heating_total = category_total(heating) if gas_prepayment else f'{result_columns["G4"]}{row}/100'
+        sheet[f"I{row}"] = f'=IF({active},{heating_total},"")'
         sheet[f"J{row}"] = f'=IF({active},ROUND(SUM(H{row}:I{row}),2),"")'
         sheet[f"K{row}"] = f'=IF({active},{category_total(OWNER_EXPENSES)},"")'
         sheet[f"L{row}"] = f'=IF({active},ROUND(SUM(J{row}:K{row}),2),"")'
@@ -899,10 +930,10 @@ def write_expense_report(sheet, result_columns, *, legacy):
             sheet[f"{col}30"] = f"=ROUND(SUM({col}14:{col}28),2)"
 
 
-@lru_cache(maxsize=2)
-def allocation_layout(legacy):
+@lru_cache(maxsize=4)
+def allocation_layout(legacy, gas_prepayment=True):
     book = Workbook()
-    set_expense_formulas(book.active, legacy=legacy)
+    set_expense_formulas(book.active, legacy=legacy, gas_prepayment=gas_prepayment)
     return {cell.coordinate: cell.value for row in book.active for cell in row if cell.value is not None}
 
 
@@ -916,15 +947,17 @@ def validate_allocation_slots(sheet):
                                     f"{sheet.title}!{cell.coordinate}: η δεσμευμένη στήλη επιμερισμού περιέχει δεδομένα."))
     if all(cell.value is None for cell in working):
         return
-    current, previous = allocation_layout(False), allocation_layout(True)
-    layout = current if sheet["B36"].value == current["B36"] else previous
+    legacy = sheet["B36"].value != allocation_layout(False)["B36"]
+    # Recognize old formulas without rewriting an existing monthly worksheet.
+    layouts = [allocation_layout(legacy, gas_prepayment=gas) for gas in (True, False)]
     for cell in working:
         if cell.column >= 23 and cell.row in APARTMENT_ROWS:
             start = 23 + (cell.column - 23) // 3 * 3
             quota, whole, result = [sheet.cell(cell.row, start + i).value for i in range(3)]
             if quota is None and whole is None and type(result) is int and result >= 0:
                 continue
-        if cell.value != layout.get(cell.coordinate):
+        layouts = [layout for layout in layouts if cell.value == layout.get(cell.coordinate)]
+        if not layouts:
             raise ValueError(tr(
                 f"{sheet.title}!{cell.coordinate}: unexpected content in a reserved allocation cell.",
                 f"{sheet.title}!{cell.coordinate}: μη αναμενόμενο περιεχόμενο σε δεσμευμένο κελί επιμερισμού.",
@@ -936,20 +969,20 @@ def monthly_allocations(sheet, standard):
     amounts = {address: money_cents(sheet[address].value, blank_zero=True)
                for address in OWNER_EXPENSES + TENANT_EXPENSES}
     amounts.update(standard)
-    if amounts["G4"] > 0 and not any(heating):
+    if any(amounts[cell] > 0 for cell in HEATING_EXPENSES) and not any(heating):
         raise ValueError(tr(
             "Heating cannot be allocated. No active apartment has a positive heating weight.",
             "Η θέρμανση δεν μπορεί να επιμεριστεί. Καμία ενεργή ιδιοκτησία δεν έχει θετικό βάρος θέρμανσης.",
         ))
     for address, amount in amounts.items():
-        weights = heating if address == "G4" else general
+        weights = heating if address in HEATING_EXPENSES else general
         if amount and max(sum(weights), amount * max(weights)) > EXACT_EXCEL_INTEGER:
             raise ValueError(tr(
                 f"{sheet.title}!{address}: expense × allocation weight exceeds Excel's exact integer range.",
                 f"{sheet.title}!{address}: το γινόμενο δαπάνης επί βάρος υπερβαίνει την ακρίβεια ακεραίων του Excel.",
             ))
     return {
-        address: allocate_cents(amount, heating if address == "G4" else general)
+        address: allocate_cents(amount, heating if address in HEATING_EXPENSES else general)
         for address, amount in amounts.items()
     }
 
@@ -960,6 +993,7 @@ def create_month_sheets(wb, wb2, previous_name, *, opening_cash):
     money_cents(opening)
     previous_ledger = wb2[previous_name]
     validate_fee_slot(previous_ledger)
+    validate_gas_prepayment_slots(wb[previous_name], previous_ledger)
     previous_month = parse_month_sheet(previous_name)
     new_month = previous_month + relativedelta(months=1)
     new_name = month_sheet_name(new_month)
@@ -984,9 +1018,11 @@ def create_month_sheets(wb, wb2, previous_name, *, opening_cash):
         ledger[f"J{row}"] = None
         ledger[f"L{row}"] = None
     # Older ledgers also use these rows for extra expense descriptions.
-    for row in (*range(13, 16), *range(17, 21)):
+    for row in (*range(13, 15), *range(17, 21)):
         ledger[f"K{row}"] = None
     ledger["K16"] = "Αμοιβή διαχείρισης"
+    literal_text(common, "E11", "Προείσπραξη Φ.Α.")
+    literal_text(ledger, "K15", "Προείσπραξη Φ.Α.")
     ledger["F8"] = opening
     ledger["F31"] = "=ROUND(SUM(F8:F23),2)"
     ledger["L31"] = "=ROUND(SUM(L8:L20),2)"
@@ -1814,6 +1850,9 @@ def bill_amounts(data):
 
 
 def record_expenses(common, ledger, data):
+    validate_gas_prepayment_slots(common, ledger)
+    literal_text(common, "E11", "Προείσπραξη Φ.Α.")
+    literal_text(ledger, "K15", "Προείσπραξη Φ.Α.")
     for key, amount in data["standard"].items():
         charge, cash = STANDARD_BILLS[key]
         common[charge] = ledger[cash] = euros(amount) if amount else None
