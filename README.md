@@ -18,6 +18,7 @@ I used to record payments, carry balances forward, split expenses and prepare th
 - Records actual payments and carries debts and credits into the next month.
 - Checks the charges against the expenses and reconciles the cash ledger before saving.
 - Creates monthly Excel sheets and can export a PDF. Deleting the latest month and its PDF requires confirmation.
+- Edits the announcement through **Edit apartment details** (Edit Info) and saves it to the latest common-expenses worksheet. New months retain the announcement.
 
 ## How the month is calculated
 
@@ -75,7 +76,7 @@ Use `0` to exclude an apartment from heating. A factor of `0.25` gives it a quar
 python -m unittest discover -s tests -v
 ```
 
-The 47 regression tests cover payments, allocation, month creation, workbook validation and recovery. The presentation samples were generated and checked in desktop Excel 16.0 on Windows 10 with Python 3.15.2, using fictional inputs supplied to the app's monthly workflow. See [TESTING.md](docs/TESTING.md) for the CI matrix, earlier macOS checks and the remaining manual acceptance tests.
+The 59 regression tests cover payments, allocation, month creation, announcement editing, workbook validation and recovery. The presentation samples were generated and checked in desktop Excel 16.0 on Windows 10 with Python 3.15.2, using fictional inputs supplied to the app's monthly workflow. See [TESTING.md](docs/TESTING.md) for the CI matrix, earlier macOS checks and the remaining manual acceptance tests.
 
 ## Limitations and data safety
 

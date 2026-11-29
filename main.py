@@ -584,7 +584,7 @@ def workbook_locks(paths, warnings=None):
 
 
 def save_workbooks_safely(wb, path, wb2, path2, *, revisions=None, delete_pdf=None, pdf_destination=None,
-                          before_commit=None, after_commit=None):
+                          before_commit=None, after_commit=None, common_only=False):
     paths = [Path(path).resolve(), Path(path2).resolve()]
     if os.path.samefile(*paths):
         raise ValueError(tr('The two workbooks must be different files', 'Τα δύο αρχεία Excel πρέπει να είναι διαφορετικά'))
@@ -599,7 +599,18 @@ def save_workbooks_safely(wb, path, wb2, path2, *, revisions=None, delete_pdf=No
     with workbook_locks(locked_paths, warnings):
         if any(transaction_path(path).exists() for path in paths):
             check_recovery(locked_paths)
-        save_locked_workbooks((wb, wb2), paths, revisions, warnings, delete_pdf, before_commit)
+        if common_only:
+            revisions = revisions if revisions is not None else tuple(workbook_revision(path) for path in paths)
+            verify_revisions(paths, revisions)
+
+            def check_pair(*staged):
+                verify_revisions(paths, revisions)
+                if before_commit is not None:
+                    before_commit(*staged)
+
+            save_locked_workbooks((wb,), paths[:1], revisions[:1], warnings, delete_pdf, check_pair)
+        else:
+            save_locked_workbooks((wb, wb2), paths, revisions, warnings, delete_pdf, before_commit)
         if after_commit is not None:
             try:
                 after_commit()
@@ -1275,7 +1286,54 @@ def apply_pending_properties(common, ledger, balances):
         common["DF2"] = None
 
 
-def launch_edit_dashboard(ws, save_properties, *, initial=False):
+def announcement_text(sheet):
+    value = sheet["I3"].value
+    return "" if value is None else str(value)
+
+
+def save_announcement(path, path2, revisions, text):
+    """Save only the latest announcement, independently of the apartment form."""
+    with workbook_pair(path, path2) as (common, ledger, _):
+        verify_revisions((path, path2), revisions)
+        literal_text(common.worksheets[-1], "I3", text)
+        prepared = []
+        warnings = save_workbooks_safely(
+            common, path, ledger, path2, revisions=revisions, common_only=True,
+            before_commit=lambda staged: prepared.append(workbook_revision(staged)),
+        )
+    return (prepared[0], revisions[1]), warnings
+
+
+def launch_announcement_editor(parent, sheet, save_announcement):
+    title = tr("Edit announcement", "Επεξεργασία ανακοίνωσης")
+    window = tk.Toplevel(parent)
+    window.title(title)
+    window.transient(parent)
+    editor = tk.Text(window, width=70, height=12, wrap="word", font=("Arial", 10))
+    editor.pack(padx=15, pady=15, fill="both", expand=True)
+    editor.insert("1.0", announcement_text(sheet))
+
+    def save():
+        try:
+            warnings = save_announcement(editor.get("1.0", "end-1c"))
+        except Exception as exc:
+            messagebox.showerror(title, tr("Could not save the announcement.\n", "Δεν ήταν δυνατή η αποθήκευση της ανακοίνωσης.\n") + error_details(exc), parent=window)
+            return
+        messagebox.showinfo(title, tr("Announcement saved.", "Η ανακοίνωση αποθηκεύτηκε."), parent=window)
+        if warnings:
+            messagebox.showwarning(title, "\n".join(warnings), parent=window)
+        window.destroy()
+
+    buttons = tk.Frame(window)
+    buttons.pack(pady=(0, 15))
+    tk.Button(buttons, text=tr("Save", "Αποθήκευση"), command=save).pack(side="left", padx=5)
+    tk.Button(buttons, text=tr("Cancel", "Ακύρωση"), command=window.destroy).pack(side="left", padx=5)
+    window.grab_set()
+    editor.focus_set()
+    parent.wait_window(window)
+
+
+def launch_edit_dashboard(ws, save_properties, *, initial=False, save_announcement=None):
     root = tk.Tk()
     root.title(tr('Edit apartment details', 'Επεξεργασία στοιχείων'))
     root.geometry(tr('820x650', '920x690'))
@@ -1358,7 +1416,12 @@ def launch_edit_dashboard(ws, save_properties, *, initial=False):
 
     root.protocol("WM_DELETE_WINDOW", on_close)
 
-    tk.Button(root, text=tr('Finish', 'Ολοκλήρωση'), command=finish).pack(pady=20)
+    buttons = tk.Frame(root)
+    buttons.pack(pady=20)
+    if save_announcement is not None:
+        tk.Button(buttons, text=tr("Edit announcement", "Επεξεργασία ανακοίνωσης"),
+                  command=lambda: launch_announcement_editor(root, ws, save_announcement)).pack(side="left", padx=5)
+    tk.Button(buttons, text=tr('Finish', 'Ολοκλήρωση'), command=finish).pack(side="left", padx=5)
 
     root.mainloop()
     return result["status"]
@@ -1735,7 +1798,13 @@ def edit_properties(path, path2, wb, wb2, revisions, *, setup=None):
             messagebox.showwarning(tr("Settings saved", "Οι ρυθμίσεις αποθηκεύτηκαν"), "\n".join(warnings))
         return True
 
-    return launch_edit_dashboard(common, save, initial=setup is not None)
+    def save_notice(text):
+        nonlocal revisions
+        revisions, warnings = save_announcement(path, path2, revisions, text)
+        literal_text(common, "I3", text)
+        return warnings
+
+    return launch_edit_dashboard(common, save, initial=setup is not None, save_announcement=save_notice)
 
 
 def bill_amounts(data):

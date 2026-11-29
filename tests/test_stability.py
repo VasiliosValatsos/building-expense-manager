@@ -178,7 +178,7 @@ class StabilityTests(unittest.TestCase):
                     properties = [("", Decimal(10), "Tenant B", "Owner A", None)] + [
                         ("", None, "", "", None)
                     ] * 14
-                    def form(ws, save, *, initial):
+                    def form(ws, save, *, initial, save_announcement):
                         self.assertFalse(save(properties, 6000))
                         self.assertEqual(ws["D14"].value, "Tenant A")
                         self.assertEqual(ws["M14"].value, amount)
