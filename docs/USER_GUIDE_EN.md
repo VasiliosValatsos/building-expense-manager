@@ -20,6 +20,8 @@ Choose **Edit apartment details** (Edit Info), then **Edit announcement**. Edit 
 
 Enter `0` for exemption, `0.25` for 25% weighting, `0.5` for half weighting and `1` or blank for full weighting. The final charge is allocated according to relative weighted area. A positive heating bill requires at least one participating property.
 
+Enter **Natural gas prepayment** separately from the gas bill. It is an actual outflow from the building's cash in the month entered and uses the same heating participation weights. Its amount clears when creating a new month.
+
 ## Monthly operation
 
 Choose **Start next month**. Check the apartment number, owner, tenant and net balance. Enter the amount you received or choose full settlement. The app first offsets credits against debts for the same apartment. It applies payments to the tenant's debt first, then to the owner's. Any overpayment becomes a tenant credit. Full settlement collects the net amount due and leaves any remaining credit in place.
