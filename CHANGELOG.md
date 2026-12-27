@@ -11,6 +11,6 @@
 - Combined the Greek and English interfaces in one app.
 - Added documentation, regression tests and a GitHub Actions workflow.
 - The developer reported manual checks of an earlier version on Windows 10 and macOS.
-- Added cent-level allocations, explicit credit handling, closing cash carry-forward and a ledger entry for the management fee.
+- Added cent-level allocations, explicit credit handling, closing cash carry-forward and a ledger entry for management expenses.
 - Added reconciliation before saving, recovery records and checks for changes to open workbooks.
 - Separated the Python routines that build Excel formulas, write reports and save a month. Compared the resulting workbooks and PDF text with the previous checkpoint.

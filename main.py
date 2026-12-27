@@ -267,7 +267,7 @@ def reconcile_expenses(path, common, path2, ledger, *, detailed, expected_alloca
 
     labels = {slot[0]: BILL_LABELS[key] for key, slot in STANDARD_BILLS.items()}
     labels.update({slot[1]: EXPENSE_LABELS[key] for key, slot in ADDITIONAL_BILLS.items()})
-    labels["D8"] = tr("Management fee", "Αμοιβή διαχείρισης")
+    labels["D8"] = tr("Management Expenses", "Έξοδα Διαχείρισης")
     for charge, cash in EXPENSE_PAIRS:
         agree(c(charge), amount(path2, ledger, cash),
               f"{labels[charge]} · {loc(charge)} ↔ {Path(path2).name}!{cash}")
@@ -758,7 +758,7 @@ def validate_template_layout(wb, wb2, *, paths=None):
             raise ValueError(tr("DA:DF do not match the saved settings layout.", "Τα DA:DF δεν συμφωνούν με τη διάταξη ρυθμίσεων."))
         fee = money_cents(common["DF2"].value)
         if fee < 0:
-            raise ValueError(tr("Invalid scheduled fee in DF2.", "Μη έγκυρη προγραμματισμένη αμοιβή στο DF2."))
+            raise ValueError(tr("Invalid scheduled management expenses in DF2.", "Μη έγκυρα προγραμματισμένα έξοδα διαχείρισης στο DF2."))
         for row in APARTMENT_ROWS:
             for col in PENDING_COLUMNS:
                 cell = common[f"{col}{row}"]
@@ -920,7 +920,7 @@ def write_expense_report(sheet, result_columns, *, legacy, gas_prepayment=True):
         sheet[f"S{row}"] = f"=ROUND(SUM(J{row},M{row}),2)"
         sheet[f"T{row}"] = f"=ROUND(SUM(K{row},N{row}),2)"
         sheet[f"U{row}"] = f"=ROUND(SUM(S{row}:T{row}),2)"
-    sheet["A8"] = "Αμοιβή διαχείρισης"
+    sheet["A8"] = "Έξοδα Διαχείρισης"
     sheet["R11"] = '=IF(AND(ROUND(SUM(J14:J28)-G12,2)=0,ROUND(SUM(K14:K28)-D12,2)=0),"OK","Ελέγξτε τον επιμερισμό")'
     if not legacy:
         for col, expense_cells in (("D", OWNER_EXPENSES), ("G", TENANT_EXPENSES)):
@@ -1020,7 +1020,8 @@ def create_month_sheets(wb, wb2, previous_name, *, opening_cash):
     # Older ledgers also use these rows for extra expense descriptions.
     for row in (*range(13, 15), *range(17, 21)):
         ledger[f"K{row}"] = None
-    ledger["K16"] = "Αμοιβή διαχείρισης"
+    literal_text(common, "A8", "Έξοδα Διαχείρισης")
+    ledger["K16"] = "Έξοδα Διαχείρισης"
     literal_text(common, "E11", "Προείσπραξη Φ.Α.")
     literal_text(ledger, "K15", "Προείσπραξη Φ.Α.")
     ledger["F8"] = opening
@@ -1040,19 +1041,19 @@ def create_month_sheets(wb, wb2, previous_name, *, opening_cash):
 
 def validate_fee_slot(ledger):
     label = ledger["K16"].value
-    known = ("", "Εξοδα διαχείρισης", "Έξοδα διαχείρισης", "Αμοιβή διαχείρισης")
+    known = ("", "Εξοδα διαχείρισης", "Έξοδα Διαχείρισης", "Αμοιβή διαχείρισης", "Management Fee", "Management Expenses")
     if normalize_name(label).casefold() not in {name.casefold() for name in known} or (
         not label and ledger["L16"].value is not None
     ):
-        raise ValueError(tr("Ledger K16 is reserved for the management fee.", "Το K16 του βιβλίου προορίζεται για την αμοιβή διαχείρισης."))
+        raise ValueError(tr("Ledger K16 is reserved for management expenses.", "Το K16 του βιβλίου προορίζεται για τα έξοδα διαχείρισης."))
 
 
 def record_management_fee(common, ledger):
     validate_fee_slot(ledger)
     amount = money_cents(common["D8"].value, blank_zero=True)
     if amount < 0:
-        raise ValueError(tr("The management fee cannot be negative.", "Η αμοιβή διαχείρισης δεν μπορεί να είναι αρνητική."))
-    ledger["K16"] = "Αμοιβή διαχείρισης"
+        raise ValueError(tr("Management expenses cannot be negative.", "Τα έξοδα διαχείρισης δεν μπορούν να είναι αρνητικά."))
+    ledger["K16"] = "Έξοδα Διαχείρισης"
     ledger["L16"] = euros(amount) if amount else None
 
 
@@ -1415,7 +1416,7 @@ def launch_edit_dashboard(ws, save_properties, *, initial=False, save_announceme
 
     tk.Label(root, text=tr('Heating weight: 0 exempt, 0.25 quarter weight, 1 or blank full weight', 'Βάρος θέρμανσης: 0 απαλλαγή, 0,25 ένα τέταρτο, 1 ή κενό πλήρες βάρος'),
              wraplength=760).pack(pady=5)
-    tk.Label(root, text=tr('Management Fee', 'Αμοιβή διαχείρισης')).pack(pady=10)
+    tk.Label(root, text=tr('Management Expenses', 'Έξοδα Διαχείρισης')).pack(pady=10)
     tk.Entry(root, textvariable=fee_var).pack()
 
     def finish():
@@ -1434,9 +1435,9 @@ def launch_edit_dashboard(ws, save_properties, *, initial=False, save_announceme
                 raise ValueError(tr("Set up at least one active apartment.", "Ρυθμίστε τουλάχιστον μία ενεργή ιδιοκτησία."))
             fee = money_cents(fee_var.get(), blank_zero=True)
             if fee < 0:
-                raise ValueError(tr("The management fee cannot be negative.", "Η αμοιβή διαχείρισης δεν μπορεί να είναι αρνητική."))
+                raise ValueError(tr("Management expenses cannot be negative.", "Τα έξοδα διαχείρισης δεν μπορούν να είναι αρνητικά."))
             if fee and not any(area for _, area, *_ in properties):
-                raise ValueError(tr("The management fee needs an active apartment.", "Η αμοιβή διαχείρισης απαιτεί ενεργή ιδιοκτησία."))
+                raise ValueError(tr("Management expenses need an active apartment.", "Τα έξοδα διαχείρισης απαιτούν ενεργή ιδιοκτησία."))
             if save_properties(properties, fee) is False:
                 return
         except Exception as exc:

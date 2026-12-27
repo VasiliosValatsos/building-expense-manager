@@ -6,7 +6,7 @@ The application generated these files with desktop Excel 16.0 on Windows. The bu
 
 ## Inputs
 
-Set the first reporting month to January 2026, the starting cash to €600 and the monthly management fee to €45. Use the building name `DEMO - Fictional building`. Enter `Demo Owner 1` to `Demo Owner 3` and `Demo Tenant 1` to `Demo Tenant 3` in the first three rows. Leave the other rows blank.
+Set the first reporting month to January 2026, the starting cash to €600 and the monthly management expenses to €45. Use the building name `DEMO - Fictional building`. Enter `Demo Owner 1` to `Demo Owner 3` and `Demo Tenant 1` to `Demo Tenant 3` in the first three rows. Leave the other rows blank.
 
 | Apartment | Floor | Area | Heating factor |
 | --- | --- | ---: | ---: |
@@ -14,7 +14,7 @@ Set the first reporting month to January 2026, the starting cash to €600 and t
 | 2 | First floor | 75 m² | 0.5 |
 | 3 | Second floor | 100 m² | 0 |
 
-In January, enter €50 from apartment 3 and leave the other payments blank. Enter €90 for common-area cleaning and leave all other expenses blank. The €45 management fee is already set. January closes at **€515** (€600 + €50 − €135).
+In January, enter €50 from apartment 3 and leave the other payments blank. Enter €90 for common-area cleaning and leave all other expenses blank. The €45 in management expenses is already set. January closes at **€515** (€600 + €50 − €135).
 
 ## February payments
 
@@ -28,9 +28,9 @@ Apartment 3's €10 tenant credit offsets €10 of owner debt. The cash ledger r
 
 ## February expenses and balances
 
-Enter €70 for natural gas and €100 for common-area cleaning. Leave the other fields blank. The €45 management fee makes total expenses **€215**. Choose **Finish and export PDF** and confirm the save.
+Enter €70 for natural gas and €100 for common-area cleaning. Leave the other fields blank. The €45 in management expenses brings total expenses to **€215**. Choose **Finish and export PDF** and confirm the save.
 
-| Apartment | Cleaning | Heating | Management fee | New charges | Due after February |
+| Apartment | Cleaning | Heating | Management Expenses | New charges | Due after February |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 1 | €22.22 | €40.00 | €10.00 | €72.22 | €77.22 |
 | 2 | €33.33 | €30.00 | €15.00 | €78.33 | €78.33 |
@@ -39,7 +39,7 @@ Enter €70 for natural gas and €100 for common-area cleaning. Leave the other
 
 Floor area sets the cleaning and management shares. The €100 cleaning bill leaves one cent after rounding the shares down, and apartment 3 has the largest remainder. Heating uses weights of 50, 37.5 and 0.
 
-The cash ledger opens at **€515** (`F8`). Receipts of **€70** bring the income-side total to **€585** (`F31`, which includes opening cash). Outflows are **€215** (`L31`), including the **€45** fee in `L16`. Closing cash is therefore **€370** (`L34`). The **€230** due from apartments is a separate total.
+The cash ledger opens at **€515** (`F8`). Receipts of **€70** bring the income-side total to **€585** (`F31`, which includes opening cash). Outflows are **€215** (`L31`), including the **€45** in management expenses in `L16`. Closing cash is therefore **€370** (`L34`). The **€230** due from apartments is a separate total.
 
 ## Το παράδειγμα στα ελληνικά
 
